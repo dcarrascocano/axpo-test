@@ -1,0 +1,49 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-axpo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-axpo_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-axpo}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${POSTGRES_USER:-axpo} -d ${POSTGRES_DB:-axpo}
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      AEMET_API_KEY: ${AEMET_API_KEY:-}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-axpo}:${POSTGRES_PASSWORD:-axpo_dev_password}@db:5432/${POSTGRES_DB:-axpo}
+      REFRESH_ENABLED: ${REFRESH_ENABLED:-true}
+      REFRESH_STATIONS: ${REFRESH_STATIONS:-89064,89070}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_SINK_TYPE: ${LOG_SINK_TYPE:-none}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3001:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
